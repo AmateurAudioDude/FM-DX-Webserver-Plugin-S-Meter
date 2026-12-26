@@ -29,6 +29,10 @@ Displayed outside or within the SIGNAL container, your choice.
 `METER_LOCATION`: Set to 'auto' for default meter position, or force with 'signal', 'sdr-graph', 'sdr-graph-only', 'peakmeter', or 'auto-rotator'.
 
 
+v1.4.2
+------
+* Minor visual fixes
+
 v1.4.1
 ------
 * Fix for S-units/unknown units compatibility

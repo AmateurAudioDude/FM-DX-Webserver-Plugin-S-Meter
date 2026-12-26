@@ -1,5 +1,5 @@
 /*
-    Signal Meter Small v1.4.1 by AAD
+    Signal Meter Small v1.4.2 by AAD
     https://github.com/AmateurAudioDude/FM-DX-Webserver-Plugin-S-Meter
 
     Original concept by Analog Signal Meter: https://github.com/NO2CW/FM-DX-Webserver-analog-signal-meter
@@ -15,16 +15,16 @@ var pluginSignalMeterSmallSquelchActive = false;
 
   //////////////////////////////////////////////////
 
-  const OUTSIDE_FIELD = true;                 // Display meter outside the SIGNAL panel
-  const ENABLE_SQUELCH = true;                // Allow squelch function to be used
-  const USE_THEME_COLORS = true;              // Background matches theme
-  const RADIO_NOISE_FLOOR = -123;             // The reported dBm signal reading with no antenna connected used to calibrate low signal interpolation, or 0 to disable
-  const AM_OFFSET = false;                    // For below 27 MHz, S9 becomes -73dBm, includes an additional offset of up to 20 dB, and disables RADIO_NOISE_FLOOR
-  const METER_LOCATION = 'auto';              // Set to 'auto' for default position, or force with 'signal', 'sdr-graph', 'sdr-graph-only', 'peakmeter', or 'auto-rotator'
+  const OUTSIDE_FIELD = true;               // Display meter outside the SIGNAL panel
+  const ENABLE_SQUELCH = true;              // Allow squelch function to be used
+  const USE_THEME_COLORS = true;            // Background matches theme
+  const RADIO_NOISE_FLOOR = -123;           // The reported dBm signal reading with no antenna connected used to calibrate low signal interpolation, or 0 to disable
+  const AM_OFFSET = false;                  // For below 27 MHz, S9 becomes -73dBm, includes an additional offset of up to 20 dB, and disables RADIO_NOISE_FLOOR
+  const METER_LOCATION = 'auto';            // Set to 'auto' for default position, or force with 'signal', 'sdr-graph', 'sdr-graph-only', 'peakmeter', or 'auto-rotator'
 
   //////////////////////////////////////////////////
 
-  const pluginVersion = '1.4.1';
+  const pluginVersion = '1.4.2';
   const pluginName = "Signal Meter Small";
   const pluginHomepageUrl = "https://github.com/AmateurAudioDude/FM-DX-Webserver-Plugin-S-Meter";
   const pluginUpdateUrl = "https://raw.githubusercontent.com/AmateurAudioDude/FM-DX-Webserver-Plugin-S-Meter/refs/heads/main/SignalMeterSmall/pluginSignalMeterSmall.js";
@@ -84,23 +84,12 @@ var pluginSignalMeterSmallSquelchActive = false;
           const signalMeter = document.createElement('canvas');
 
           // Canvas positioning variables for SDR graph integration
-          let canChangeState = true;
-          let currentSdrGraphState = false;
-          let isGraphReady = false;
           let lastSdrGraphState = null;
-          let canChangeStateTimeout;
+          let returnToPanelTimeout;
           let isSdrGraphVisible;
-          let isSignalCanvasVisible;
-          let isOnTop;
-          let opacitySdrGraph;
 
           function manageCanvasPosition() {
               const sdrGraph = document.querySelector('#sdr-graph');
-              const signalCanvas = document.querySelector('#signal-canvas');
-
-              const sdrCanvasCheck = document.getElementById('sdr-graph');
-              if (sdrCanvasCheck) opacitySdrGraph = window.getComputedStyle(sdrCanvasCheck).opacity;
-
               const smallCanvas = document.querySelector('#signal-meter-small-canvas');
               const markerCanvas = document.querySelector('#signal-meter-small-marker-canvas');
 
@@ -112,61 +101,24 @@ var pluginSignalMeterSmallSquelchActive = false;
 
               const originalContainer = existsSignal;
 
-              if (!smallCanvas || !markerCanvas || !originalContainer || existsPeakmeter || !isOutsideField ||
+              if (!sdrGraph || !smallCanvas || !markerCanvas || !originalContainer || existsPeakmeter || !isOutsideField ||
                   (setMeterLocation !== 'sdr-graph' && setMeterLocation !== 'sdr-graph-only' && setMeterLocation !== 'auto')) {
                   return;
               }
 
-              if (sdrGraph) {
-                  isSdrGraphVisible = Number(window.getComputedStyle(sdrGraph).opacity);
-              }
-              if (signalCanvas) {
-                  isSignalCanvasVisible = Number(window.getComputedStyle(signalCanvas).opacity);
-              }
+              isSdrGraphVisible = Number(window.getComputedStyle(sdrGraph).opacity);
 
-              if (!isGraphReady && !isSdrGraphVisible && isSignalCanvasVisible) {
-                  isGraphReady = true;
-              }
-
-              if (sdrGraph && signalCanvas) {
-                  const rect1 = sdrGraph.getBoundingClientRect();
-                  const rect2 = signalCanvas.getBoundingClientRect();
-                  const tolerance = 1;
-                  isOnTop = Math.abs(rect1.left - rect2.left) < tolerance;
-              }
-
-              if (isOnTop) {
-                  if (sdrGraph) {
-                      currentSdrGraphState = window.getComputedStyle(sdrGraph).display === 'block';
-                  }
-                  if (opacitySdrGraph && opacitySdrGraph < 0.5) {
-                      currentSdrGraphState = false;
-                  }
-              } else {
-                  if (isSdrGraphVisible && isSignalCanvasVisible && canChangeState) {
-                      currentSdrGraphState = !currentSdrGraphState;
-                      canChangeState = false;
-                  }
-                  if (!isSdrGraphVisible && isSignalCanvasVisible && currentSdrGraphState) {
-                      currentSdrGraphState = false;
-                  } else if (isSdrGraphVisible && !isSignalCanvasVisible && !currentSdrGraphState) {
-                      currentSdrGraphState = true;
-                  }
-              }
+              // Inline styles change as soon as the graph starts to fade, computed ones only follow the animation
+              const currentSdrGraphState = sdrGraph.style.display === 'block' && sdrGraph.style.opacity !== '0';
 
               if (currentSdrGraphState !== lastSdrGraphState) {
                   lastSdrGraphState = currentSdrGraphState;
-                  clearTimeout(canChangeStateTimeout);
-                  canChangeStateTimeout = setTimeout(() => {
-                      canChangeState = true;
-                  }, 400);
 
-                  if (currentSdrGraphState && isGraphReady) {
+                  if (currentSdrGraphState) {
+                      clearTimeout(returnToPanelTimeout);
                       if (smallCanvas.parentElement !== sdrGraph.parentElement) {
                           smallCanvas.style.opacity = 0;
                           markerCanvas.style.opacity = 0;
-                          smallCanvas.style.transform = 'scale(0.96)';
-                          markerCanvas.style.transform = 'scale(0.96)';
 
                           sdrGraph.parentElement.appendChild(smallCanvas);
                           sdrGraph.parentElement.appendChild(markerCanvas);
@@ -179,26 +131,22 @@ var pluginSignalMeterSmallSquelchActive = false;
                           smallCanvas.offsetHeight;
                           markerCanvas.offsetHeight;
 
-                          smallCanvas.style.opacity = 1;
-                          markerCanvas.style.opacity = 1;
-                          smallCanvas.style.transition = 'opacity 0.4s ease-in-out, transform 0.4s ease-in-out';
-                          markerCanvas.style.transition = 'opacity 0.4s ease-in-out, transform 0.4s ease-in-out';
-                          smallCanvas.style.transform = 'scale(1)';
-                          markerCanvas.style.transform = 'scale(1)';
-
                           smallCanvas.style.boxShadow = '0px 0px 12px rgba(10, 10, 10, 0.25)';
                           smallCanvas.style.background = 'rgba(10, 10, 10, 0.1)';
                           smallCanvas.style.backdropFilter = 'blur(10px)';
                       }
+                      smallCanvas.style.opacity = 1;
+                      markerCanvas.style.opacity = 1;
+                      smallCanvas.style.transition = 'opacity 0.4s ease-in-out';
+                      markerCanvas.style.transition = 'opacity 0.4s ease-in-out';
                   } else {
                       if (smallCanvas.parentElement !== originalContainer) {
-                          setTimeout(() => {
+                          clearTimeout(returnToPanelTimeout);
+                          returnToPanelTimeout = setTimeout(() => {
                               if (setMeterLocation !== 'sdr-graph-only') {
                                 smallCanvas.style.opacity = 1;
                                 markerCanvas.style.opacity = 1;
                               }
-                              smallCanvas.style.transform = 'scale(1)';
-                              markerCanvas.style.transform = 'scale(1)';
 
                               originalContainer.appendChild(smallCanvas);
                               originalContainer.appendChild(markerCanvas);
@@ -210,13 +158,11 @@ var pluginSignalMeterSmallSquelchActive = false;
                               smallCanvas.style.zIndex = '';
                               smallCanvas.style.boxShadow = '';
                               smallCanvas.style.background = '';
-                          }, 250);
+                          }, 400);
                           smallCanvas.style.opacity = 0;
                           markerCanvas.style.opacity = 0;
-                          smallCanvas.style.transition = 'opacity 0.3s ease-in-out, transform 0.3s ease-in-out';
-                          markerCanvas.style.transition = 'opacity 0.3s ease-in-out, transform 0.3s ease-in-out';
-                          smallCanvas.style.transform = 'scale(0.96)';
-                          markerCanvas.style.transform = 'scale(0.96)';
+                          smallCanvas.style.transition = 'opacity 0.4s ease-in-out';
+                          markerCanvas.style.transition = 'opacity 0.4s ease-in-out';
                       }
                   }
               }
